@@ -116,6 +116,59 @@ def test_pathlib_normalized_to_str_for_plugins():
     assert all(isinstance(p, str) for p in received["reader"])
 
 
+@pytest.mark.parametrize(
+    ("patterns", "name", "matches"),
+    [
+        (["Index.xml"], "index.xml", True),
+        (["Index.xml"], "Index.xml", True),
+        (["Index.xml"], "INDEX.XML", True),
+        (["[Ii]ndex.xml"], "index.xml", True),
+        (["[Ii]ndex.xml"], "Index.xml", True),
+        (["index.xml", "Index.xml"], "Index.xml", True),
+        (["INDEX.*"], "Index.xml", True),
+        (["IMG_*.tif"], "IMG_001.tif", True),
+        (["IMG_*.tif"], "img_001.TIF", True),
+        (["*.tif"], "something.TIF", True),
+        (["*.tar.gz"], "Archive.TAR.GZ", True),
+        (["Index.xml"], "other.xml", False),
+        (["IMG_*.tif"], "photo_001.tif", False),
+    ],
+)
+def test_read_filename_patterns_case_insensitive(patterns, name, matches):
+    """Patterns match the whole filename case-insensitively (napari/npe2#497).
+
+    Only the matching string is normalised: the reader must still receive the
+    path exactly as given (napari/npe2#275), capitals included.
+    """
+    pm = PluginManager()
+    plugin = DynamicPlugin("case-plugin", plugin_manager=pm)
+    plugin.register()
+
+    received: dict = {}
+
+    @plugin.contribute.reader(filename_patterns=patterns)
+    def get_read(path):
+        received["getter"] = path
+
+        def reader_func(paths):
+            received["reader"] = paths
+            return [(None,)]
+
+        return reader_func
+
+    assert bool(list(pm.iter_compatible_readers(name))) is matches
+    if not matches:
+        with pytest.raises(ValueError, match="No compatible readers"):
+            io_utils._read([name], stack=False, _pm=pm)
+        assert not received  # reader was never consulted
+        return
+
+    io_utils._read([name], stack=False, _pm=pm)
+    # the unmodified path is what the plugin sees (not a lower-cased copy)
+    assert received["getter"] == name
+    assert received["reader"] in (name, [name])
+
+
 def test_read_fails_with_refused_reader():
     pm = PluginManager()
     plugin_name = "always-fails"

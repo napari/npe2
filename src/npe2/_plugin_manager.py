@@ -126,10 +126,9 @@ class _ContributionsIndex:
         else:
             # ensure not a URI
             if not parse.urlparse(path).scheme:
-                # lower case the extension for checking manifest pattern
-                base = os.path.splitext(Path(path).stem)[0]
-                ext = "".join(Path(path).suffixes)
-                path = base + ext.lower()
+                # lower case the whole filename (not just the extension) so it
+                # matches the lower-cased manifest pattern; readers still get `paths`
+                path = Path(path).name.lower()
             # not sure about the set logic as it won't be lazy anymore,
             # but would we yield duplicate anymore.
             # above does not have have the unseen check either.
